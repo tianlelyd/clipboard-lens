@@ -4,22 +4,15 @@
 
 **See which macOS processes read your clipboard.** Clipboard Lens pairs system log events to show the app, process, time, data format and size of each observed read. It runs locally and does not collect the clipboard contents.
 
+**[Download for macOS ↓](https://github.com/tianlelyd/clipboard-lens/releases/latest/download/Clipboard-Lens.zip)** · [Latest release](https://github.com/tianlelyd/clipboard-lens/releases/latest) · Apple silicon and Intel
+
+Unzip `Clipboard-Lens.zip`, drag **Clipboard Lens.app** into **Applications**, then open it. The release is signed with Developer ID and notarized by Apple. No Xcode or compilation required.
+
+The app starts in English. Use the globe or **Language → 简体中文** to switch to Simplified Chinese. Your choice is saved locally.
+
 ![Clipboard Lens showing an example timeline of clipboard reads](docs/activity.png)
 
 *Illustrative session with synthetic events. No personal logs are included.*
-
-## Build and run
-
-Requires macOS 14 or later and an Apple Swift toolchain (Xcode or Command Line Tools). The app uses SwiftUI and AppKit with no external dependencies.
-
-```sh
-git clone https://github.com/tianlelyd/clipboard-lens.git
-cd clipboard-lens
-./build.sh
-open "dist/Clipboard Lens.app"
-```
-
-The script builds for the current Mac, generates the icon and signs the app locally. You can also open `Package.swift` in Xcode. English is the default, including on a Mac configured in Chinese. Use the globe in the window or **Language** in the menu bar to switch to Simplified Chinese. The selection is saved locally.
 
 ## Check monitoring without replacing your clipboard
 
@@ -56,10 +49,26 @@ To remove a snapshot from memory, choose **History → … → Clear history vie
 
 ## Development
 
+<details>
+<summary>Build from source (optional)</summary>
+
+Requires macOS 14 or later and an Apple Swift toolchain (Xcode or Command Line Tools). The app uses SwiftUI and AppKit with no external dependencies.
+
+```sh
+git clone https://github.com/tianlelyd/clipboard-lens.git
+cd clipboard-lens
+./build.sh
+open "dist/Clipboard Lens.app"
+```
+
+The script builds for the current Mac and generates the icon. You can also open `Package.swift` in Xcode.
+
+</details>
+
 Run `./test.sh` in a logged-in macOS desktop session. The checks use isolated named pasteboards, separate reader processes and synthetic UI examples. Local results go into `artifacts/`, which Git ignores. See [acceptance checks](Tests/README.md).
 
 ## Package and license
 
-Run `./build.sh --universal` to build for Apple silicon and Intel, then `./Tests/verify-package.sh` to verify the ZIP, SHA-256 checksum, license and signatures in `dist/`. This build is ad hoc signed and has no Apple notarization.
+`./build.sh --universal` creates an ad hoc signed development ZIP in `dist/`. Check it with `./Tests/verify-package.sh`. GitHub Releases ships a separate Developer ID–signed and Apple-notarized build. See the [release checks](Tests/README.md#public-release).
 
 Copyright © 2026 tianlelyd. Distributed under the [MIT License](LICENSE). The packaged app includes the full text under **Clipboard Lens → MIT License**.

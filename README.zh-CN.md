@@ -4,22 +4,15 @@
 
 **看看 Mac 上哪些进程读取了剪贴板。** Clipboard Lens 配对系统日志中的请求和返回，显示每次读取的应用、进程、时间、格式和大小。观察过程只在本机进行，不采集剪贴板正文。
 
+**[下载 Mac 版 ↓](https://github.com/tianlelyd/clipboard-lens/releases/latest/download/Clipboard-Lens.zip)** · [查看最新版本](https://github.com/tianlelyd/clipboard-lens/releases/latest) · 支持 Apple 芯片和 Intel
+
+下载后解压 `Clipboard-Lens.zip`，把 **Clipboard Lens.app** 拖到「应用程序」文件夹，双击打开即可。发布版已使用 Developer ID 签名并通过 Apple 公证，无需安装 Xcode 或编译源码。
+
+首次启动默认显示英文。点击右上角的地球图标，或在菜单栏中选择 **Language → 简体中文**。下次启动会记住你的选择。
+
 ![Clipboard Lens 中文深色模式下的示例读取记录](docs/activity-zh.png)
 
 *截图使用模拟事件，仓库不包含个人日志。*
-
-## 构建与启动
-
-需要 macOS 14 或更高版本，以及 Xcode 或命令行工具提供的 Swift 工具链。应用使用 SwiftUI 和 AppKit，没有第三方依赖。
-
-```sh
-git clone https://github.com/tianlelyd/clipboard-lens.git
-cd clipboard-lens
-./build.sh
-open "dist/Clipboard Lens.app"
-```
-
-脚本会针对当前 Mac 构建应用，生成图标并在本机签名。也可以用 Xcode 打开 `Package.swift`。即使系统语言是中文，首次启动也默认显示英文。点击窗口右上角的地球图标，或在菜单栏的 **Language** 中选择 **简体中文**。下次启动会记住选择。
 
 ## 保留当前剪贴板，先做自检
 
@@ -56,10 +49,26 @@ open "dist/Clipboard Lens.app"
 
 ## 开发与测试
 
+<details>
+<summary>从源码构建（可选）</summary>
+
+需要 macOS 14 或更高版本，以及 Xcode 或命令行工具提供的 Swift 工具链。应用使用 SwiftUI 和 AppKit，没有第三方依赖。
+
+```sh
+git clone https://github.com/tianlelyd/clipboard-lens.git
+cd clipboard-lens
+./build.sh
+open "dist/Clipboard Lens.app"
+```
+
+脚本会为当前 Mac 构建应用并生成图标。也可以用 Xcode 打开 `Package.swift`。
+
+</details>
+
 在已登录的 macOS 桌面环境中运行 `./test.sh`。测试使用独立命名剪贴板、独立读取进程和模拟界面数据，结果写入 Git 忽略的 `artifacts/`。详见[验收说明](Tests/README.md)。
 
 ## 打包与许可
 
-运行 `./build.sh --universal` 构建 Apple 芯片与 Intel 通用版本，再运行 `./Tests/verify-package.sh` 检查 `dist/` 中的 ZIP、SHA-256 校验值、许可证和代码签名。此构建使用本机临时签名，未经 Apple 公证。
+`./build.sh --universal` 会在 `dist/` 生成使用临时签名的双架构开发包，可用 `./Tests/verify-package.sh` 检查。GitHub Releases 提供经过 Developer ID 签名和 Apple 公证的正式版，验证方法见[发布检查](Tests/README.md#public-release)。
 
 版权所有 © 2026 tianlelyd，采用 [MIT 许可证](LICENSE)。在打包后的应用菜单 **Clipboard Lens → MIT 许可证** 中可查看完整原文。
