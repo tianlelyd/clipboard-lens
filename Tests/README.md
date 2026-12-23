@@ -9,3 +9,10 @@ Failure cases to check before shipping:
 - Text and images with the same size trigger the same sample marker. A blind test exposes the answer early. Either locale breaks the 12 / 36 byte reference lengths.
 - The UI clips with long paths, small windows, a dark appearance or larger counts. A missing log produces a false negative. Results from a file mix with live observations.
 - A test leaks a process, touches the general pasteboard, or includes real clipboard data in the published screenshots. Always use random named boards and check helper process cleanup.
+- Self-check can report success from an unrelated event, a stale child, or a successful exit alone. A check may leak into live results or history, overwrite a sample, start twice, open a second window, or leave a reader after a pause. An unavailable log must be inconclusive.
+- A pasted version such as #184 returns nothing, includes nearby versions, or ignores existing filters. Cancelling an open dialog can switch views. Clearing history could delete an imported file or reset live results.
+- A release can omit the MIT text, include stale resources, lose its executable bit or signature in transit, have only one architecture, or ship a checksum that cannot be verified from the download directory.
+
+Run ./Tests/verify-package.sh after ./build.sh --universal. It unpacks the local archive, verifies both architecture slices, compares the embedded license to the repository and checks the signed files and checksum.
+
+In the packaged app, choose Clipboard Lens → MIT License. Verify the copyright, first grant and last disclaimer are visible or reachable by scrolling. Check that Done and Escape return to the original view and that the same live session remains active.

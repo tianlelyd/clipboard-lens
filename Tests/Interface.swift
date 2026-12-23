@@ -54,6 +54,14 @@ import SwiftUI
         filter.version = "184"
         filter.query = "textedit"
         check(filter.apply(fake).map { $0.pid } == [721], "Version and process filters intersect")
+        filter.version = " #184 "
+        check(filter.apply(fake).map { $0.pid } == [721], "The version field accepts its displayed number")
+        filter = ActivityFilter(query: " #184 ")
+        check(filter.apply(fake).map { $0.pid } == [721, 810], "Quick version lookup")
+        filter.kind = .image
+        check(filter.apply(fake).isEmpty, "Version lookup respects format")
+        check(ActivityFilter(query: "#18").apply(fake).isEmpty, "Version lookup is exact")
+        check(ActivityFilter(query: "#").apply(fake).isEmpty, "No accidental matches for a bare hash")
         filter = ActivityFilter()
         filter.kind = .image
         check(filter.apply(fake).count == 1, "Filter by type")
@@ -88,6 +96,9 @@ import SwiftUI
         m.language = .en
         m.showcase([], running: true)
         snap("empty", 700, 500)
+        m.language = .zh
+        snap("empty-zh", 680, 480, true)
+        m.language = .en
         m.showcase(fake, running: true)
         let ids = m.reads.map { $0.id }
         snap("english", 810, 600)

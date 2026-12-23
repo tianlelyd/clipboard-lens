@@ -87,6 +87,7 @@ struct Reading: Identifiable {
     let day: String
     let cache: CacheState
     let flavor: String
+    var isCheck = false
     var pid: Int { process.pid }
     var kind: ContentKind { ContentKind(flavor) }
     func format(_ l: Language) -> String {
@@ -143,8 +144,10 @@ struct ReadPairer {
         let image: String
         let flavor: String
         let version: Int?
+        let isCheck: Bool
     }
     private let source: AuditSource
+    private let checkPrefix: String?
     private var active = [Origin: Request]()
     private let decoder = JSONDecoder()
     private static let timeParser: DateFormatter = {
@@ -157,7 +160,10 @@ struct ReadPairer {
     private static let success = try! NSRegularExpression(
         pattern: #"\bresult:\s*0\s+generation:\s*(\d+)\s+data\s*\((\d+) bytes?\)"#)
     private static let generation = try! NSRegularExpression(pattern: #"\bgen(?:eration)?:\s*(\d+)"#)
-    init(source: AuditSource) { self.source = source }
+    init(source: AuditSource, checkBoard: String? = nil) {
+        self.source = source
+        self.checkPrefix = checkBoard.map { "CopyData('\($0)'" }
+    }
 
     private static func format(_ message: String) -> String {
         guard let sep = message.range(of: "flavor: ", options: .backwards) else { return "" }
@@ -176,8 +182,9 @@ struct ReadPairer {
         guard source.unrestricted || image == source.imagePath else { return nil }
         let msg = log.eventMessage
         let entry = log.category == "entry"
+        let isCheck = entry && (checkPrefix.map { msg.hasPrefix($0) } ?? false)
         if entry {
-            guard msg.hasPrefix("CopyData('\(source.board)'") else { return nil }
+            guard isCheck || msg.hasPrefix("CopyData('\(source.board)'") else { return nil }
         } else if log.category != "exit" || prior == nil {
             return nil
         }
@@ -196,7 +203,7 @@ struct ReadPairer {
                 active = active.filter { abs(date.timeIntervalSince($0.value.date)) <= 3 }
             }
             if active.count >= 2048, let oldest = active.keys.first { active.removeValue(forKey: oldest) }
-            active[key] = Request(date: date, image: image, flavor: flavor, version: gen)
+            active[key] = Request(date: date, image: image, flavor: flavor, version: gen, isCheck: isCheck)
             return nil
         }
         guard let prior = prior, prior.image == image, (0...3).contains(date.timeIntervalSince(prior.date)),
@@ -210,17 +217,19 @@ struct ReadPairer {
         return Reading(
             process: ReaderProcess(pid: log.processID, path: image), thread: log.threadID, version: version,
             bytes: bytes, time: String(stamp.suffix(12)), day: String(stamp.prefix(10)), cache: cache,
-            flavor: prior.flavor)
+            flavor: prior.flavor, isCheck: prior.isCheck)
     }
 }
 // FileHandle delivers data serially. Decode off the UI thread and publish only matched operations.
 final class StreamDecoder {
     private let source: AuditSource
+    private let checkBoard: String?
     private var pairer: ReadPairer
     private var buffer = Data()
-    init(_ source: AuditSource) {
+    init(_ source: AuditSource, checkBoard: String? = nil) {
         self.source = source
-        pairer = ReadPairer(source: source)
+        self.checkBoard = checkBoard
+        pairer = ReadPairer(source: source, checkBoard: checkBoard)
     }
     func append(_ data: Data) -> [Reading] {
         var result = [Reading]()
@@ -233,7 +242,7 @@ final class StreamDecoder {
         if pos != buffer.startIndex { buffer = Data(buffer[pos...]) }
         if buffer.count > 262144 {
             buffer = Data()
-            pairer = ReadPairer(source: source)
+            pairer = ReadPairer(source: source, checkBoard: checkBoard)
         }
         return result
     }
@@ -266,6 +275,8 @@ final class StreamDecoder {
     @Published var revealed = false
     @Published var issue = Phrase()
     @Published var notice = Phrase()
+    @Published private(set) var checkStatus: CheckStatus = .idle
+    private var check: MonitorCheck?
     @Published var endTime: Date?
     let source: AuditSource
     private let board: NSPasteboard
@@ -282,6 +293,30 @@ final class StreamDecoder {
     var current: Marker? { markers.last }
     var matches: Int { reads.filter { current?.matches($0) == true }.count }
     func label(for r: Reading) -> String? { markers.last(where: { $0.matches(r) })?.label }
+    func runCheck() {
+        guard running, check == nil else { return }
+        let pending = MonitorCheck(id: session)
+        check = pending
+        checkStatus = .testing
+        if page == .history { page = .activity }
+        Task { [weak self] in
+            let result = await pending.run()
+            guard let self, self.check === pending else { return }
+            self.check = nil
+            self.checkStatus = result
+        }
+    }
+    func dismissCheck() {
+        check?.cancel()
+        check = nil
+        checkStatus = .idle
+    }
+    private func accept(_ batch: [Reading]) {
+        for reading in batch where reading.isCheck { check?.observe(reading) }
+        let records = batch.filter { !$0.isCheck }
+        guard !records.isEmpty else { return }
+        reads = Array((Array(records.reversed()) + reads).prefix(1000))
+    }
     func start() {
         guard !running else { return }
         guard source.unrestricted || FileManager.default.isExecutableFile(atPath: source.imagePath) else {
@@ -293,7 +328,7 @@ final class StreamDecoder {
         let token = UUID()
         session = token
         issue = Phrase()
-        let decoder = StreamDecoder(source)
+        let decoder = StreamDecoder(source, checkBoard: MonitorCheck.boardName(token))
         job.executableURL = URL(fileURLWithPath: "/usr/bin/log")
         let timeout = durationMinutes > 0 ? ["--timeout", String(durationMinutes * 60)] : []
         job.arguments =
@@ -312,7 +347,7 @@ final class StreamDecoder {
             if batch.isEmpty { return }
             DispatchQueue.main.async { [weak self] in
                 guard let self = self, self.session == token else { return }
-                self.reads = Array((Array(batch.reversed()) + self.reads).prefix(1000))
+                self.accept(batch)
             }
         }
         job.terminationHandler = { [weak self] done in
@@ -343,6 +378,7 @@ final class StreamDecoder {
         }
     }
     func stop() {
+        dismissCheck()
         session = UUID()
         pipe?.fileHandleForReading.readabilityHandler = nil
         if let job = process, job.isRunning { job.terminate() }
@@ -352,6 +388,7 @@ final class StreamDecoder {
         endTime = nil
     }
     func reset() {
+        dismissCheck()
         selected = nil
         liveFilter = ActivityFilter()
         scratch = ""

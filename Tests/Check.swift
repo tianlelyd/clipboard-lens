@@ -64,6 +64,28 @@ enum Acceptance {
             require(p.ingest(row(ok, "exit", offset: offset)) == nil, "过期或乱序")
         }
         require(p.ingest(Data("{".utf8)) == nil, "忽略损坏日志")
+        let probeBoard = "isolated-" + UUID().uuidString
+        let other = open.replacingOccurrences(of: AuditSource.all.board, with: probeBoard)
+        var live = ReadPairer(source: .all, checkBoard: probeBoard)
+        var history = ReadPairer(source: .all)
+        for line in [row(other), row(ok, "exit")] {
+            require(history.ingest(line) == nil, "A private probe must never appear in history")
+        }
+        _ = live.ingest(row(other))
+        _ = live.ingest(row(open, pid: 900))
+        let userRead = live.ingest(row(ok, "exit", pid: 900))
+        let probeRead = live.ingest(row(ok, "exit"))
+        require(
+            userRead?.isCheck == false && probeRead?.isCheck == true, "Interleaved probe and normal events")
+        let proof = CheckProof(pid: 831, version: 195, bytes: 12)
+        require(!proof.matches(a!) && proof.matches(probeRead!), "Only a check board read is proof")
+        require(!CheckProof(pid: 832, version: 195, bytes: 12).matches(probeRead!), "Reject another reader")
+        require(!CheckProof(pid: 831, version: 196, bytes: 12).matches(probeRead!), "Reject stale proof")
+        require(
+            !CheckProof(pid: 831, version: 195, bytes: 36).matches(probeRead!), "Reject mismatched size")
+        require(
+            proof.result(exitCode: 0, observed: false) == .unconfirmed, "Success requires the logged read")
+        require(proof.result(exitCode: 1, observed: true) == .failed, "A failed helper is not a pass")
         require(
             Sample.short.text(.en).utf8.count == 12 && Sample.long.text(.en).utf8.count == 36, "可辨别的中性文本")
         require(Marker(label: "短句", version: 195, bytes: 12).matches(a!), "相同证据")
@@ -77,6 +99,7 @@ enum Acceptance {
     }
 
     @MainActor static func main() {
+        MonitorCheck.runReaderIfRequested()
         let args = CommandLine.arguments
         if args.count == 3 && args[1] == "read" {
             let pb = NSPasteboard(name: .init(args[2]))
@@ -118,6 +141,30 @@ enum Acceptance {
         defer { vm.stop() }
         require(vm.running, "系统日志流启动失败")
         snap("monitor")
+        let sentinel = "isolated sentinel"
+        board.clearContents()
+        require(board.setString(sentinel, forType: .string), "Prepare the isolated control board")
+        let untouched = board.changeCount
+        vm.scratch = "keep this field"
+        vm.runCheck()
+        vm.runCheck()
+        require(vm.checkStatus == .testing, "A single active check")
+        let checkEnd = Date().addingTimeInterval(9)
+        while vm.checkStatus == .testing && Date() < checkEnd { spin(0.04) }
+        guard case .passed(let pid) = vm.checkStatus else {
+            print("Unexpected check status \(vm.checkStatus)")
+            vm.stop()
+            fatalError("Self-check requires a successful helper and a matched event from the live stream")
+        }
+        require(pid > 0 && pid != Int(getpid()), "Independent child PID")
+        require(
+            vm.reads.isEmpty && vm.scratch == "keep this field" && vm.current == nil
+                && board.changeCount == untouched,
+            "A check cannot alter existing data or create a live read")
+        print("PASS  Verified a real read by PID \(pid) without altering the monitored board")
+        snap("self-check")
+        vm.dismissCheck()
+        require(vm.checkStatus == .idle, "Dismissible self-check")
         for i in 0..<2 {
             vm.copy(i == 0 ? .short : .long)
             spin(0.16)
@@ -159,11 +206,15 @@ enum Acceptance {
         vm.stop()
         spin(0.4)
         require(!vm.running, "停止")
+        vm.runCheck()
+        require(vm.checkStatus == .idle, "No probe when paused")
         vm.start()
         spin(0.45)
         require(vm.running, "可重启")
+        vm.runCheck()
         vm.stop()
-        spin(0.4)
+        spin(0.65)
+        require(vm.checkStatus == .idle && !vm.running && vm.reads.count == 2, "No stale probe after pause")
         vm.reset()
         require(vm.reads.isEmpty && vm.challenge == nil && vm.scratch.isEmpty, "清除当前会话")
         print("PASS  GUI、盲测、清空与进程回收")

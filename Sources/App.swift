@@ -2,8 +2,54 @@ import AppKit
 import Combine
 import SwiftUI
 
+@MainActor private final class LicensePage: ObservableObject {
+    let text: String? = Bundle.main.url(forResource: "LICENSE", withExtension: "txt")
+        .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+    @Published var visible = false
+}
+
+private struct MainWindow: View {
+    @ObservedObject var model: AuditModel
+    @ObservedObject var license: LicensePage
+    @FocusState private var closeFocused: Bool
+
+    var body: some View {
+        AuditView(model: model)
+            .disabled(license.visible)
+            .accessibilityHidden(license.visible)
+            .overlay {
+                if license.visible, let text = license.text {
+                    VStack(spacing: 0) {
+                        HStack(spacing: 11) {
+                            LensMark().frame(width: 34, height: 34)
+                            Text(model.language("MIT License", "MIT 许可证")).font(.title2.bold())
+                            Spacer()
+                            Button(model.language("Done", "完成")) { license.visible = false }
+                                .keyboardShortcut(.cancelAction)
+                                .focused($closeFocused)
+                                .onAppear { closeFocused = true }
+                        }.padding(.horizontal, 24).padding(.vertical, 12)
+                        Divider()
+                        ScrollView {
+                            Text(
+                                text.components(separatedBy: "\n\n").dropFirst()
+                                    .map { $0.replacingOccurrences(of: "\n", with: " ") }
+                                    .joined(separator: "\n\n")
+                            )
+                            .font(.system(size: 14)).lineSpacing(5).textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: 650, alignment: .leading)
+                            .padding(28).frame(maxWidth: .infinity)
+                        }.background(Color(nsColor: .controlBackgroundColor))
+                    }.background(Color(nsColor: .windowBackgroundColor))
+                }
+            }
+    }
+}
+
 @MainActor final class Delegate: NSObject, NSApplicationDelegate {
     private let model = AuditModel()
+    private let license = LicensePage()
     private var window: NSWindow?
     private var languageChange: AnyCancellable?
     private func menu(_ l: Language) {
@@ -17,6 +63,12 @@ import SwiftUI
         app.addItem(
             withTitle: l("About Clipboard Lens", "关于 Clipboard Lens"),
             action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        if license.text != nil {
+            app.addItem(
+                withTitle: l("MIT License", "MIT 许可证"), action: #selector(showLicense),
+                keyEquivalent: ""
+            ).target = self
+        }
         app.addItem(.separator())
         app.addItem(
             withTitle: l("Hide Clipboard Lens", "隐藏 Clipboard Lens"),
@@ -57,13 +109,22 @@ import SwiftUI
         }
         NSApp.mainMenu = main
     }
+    @objc private func showLicense() {
+        window?.makeFirstResponder(nil)
+        license.visible = true
+    }
     @objc private func openLog() {
         guard !model.history.busy else { return }
-        model.history.selectFile(model.source, language: model.language)
-        if model.history.fromFile { model.page = .history }
+        if model.history.selectFile(model.source, language: model.language) {
+            license.visible = false
+            model.page = .history
+        }
     }
     @objc private func switchLanguage(_ item: NSMenuItem) { model.language = Language.allCases[item.tag] }
-    @objc private func switchPage(_ item: NSMenuItem) { model.page = Page.allCases[item.tag] }
+    @objc private func switchPage(_ item: NSMenuItem) {
+        license.visible = false
+        model.page = Page.allCases[item.tag]
+    }
     func applicationDidFinishLaunching(_ note: Notification) {
         languageChange = model.$language.sink { [weak self] l in self?.menu(l) }
         let area = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 900, height: 750)
@@ -86,7 +147,7 @@ import SwiftUI
             model.page = .history
         }
         if let url = initialFile { model.history.loadFile(url, source: model.source) }
-        let view = NSHostingView(rootView: AuditView(model: model))
+        let view = NSHostingView(rootView: MainWindow(model: model, license: license))
         view.sizingOptions = []
         view.frame = NSRect(origin: .zero, size: size)
         w.contentView = view
@@ -107,6 +168,7 @@ import SwiftUI
 }
 @main enum Launch {
     @MainActor static func main() {
+        MonitorCheck.runReaderIfRequested()
         let app = NSApplication.shared
         let delegate = Delegate()
         app.delegate = delegate

@@ -9,10 +9,15 @@ struct ActivityFilter: Equatable {
     var active: Bool { hasRules || !query.isEmpty }
     func apply(_ items: [Reading]) -> [Reading] {
         if !active { return items }
-        let v = version.trimmingCharacters(in: .whitespaces)
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let v = version.trimmingCharacters(in: .whitespacesAndNewlines)
         return items.filter { r in
-            (pinned == nil || r.process == pinned) && (kind == nil || r.kind == kind)
-                && (v.isEmpty || String(r.version) == v) && (query.isEmpty || r.process.matches(query))
+            guard (pinned == nil || r.process == pinned) && (kind == nil || r.kind == kind) else {
+                return false
+            }
+            if !v.isEmpty && v != String(r.version) && v != "#\(r.version)" { return false }
+            if q.hasPrefix("#") { return q == "#\(r.version)" }
+            return q.isEmpty || r.process.matches(q)
         }
     }
 }

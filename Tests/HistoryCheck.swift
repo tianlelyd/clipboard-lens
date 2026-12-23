@@ -81,5 +81,12 @@ struct HistoryCheck {
         check(
             history.fromFile && model.reads.count == 2 && !model.running,
             "History remains separate from streaming")
+        history.clear()
+        history.loadIfNeeded(.all)
+        let original = try Data(contentsOf: events)
+        check(
+            !history.fromFile && !history.busy && history.items.isEmpty && model.reads.count == 2
+                && original == data,
+            "Closing history releases the snapshot and keeps its source and live data")
     }
 }

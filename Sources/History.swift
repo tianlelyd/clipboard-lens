@@ -22,6 +22,13 @@ import SwiftUI
         if busy { message = Phrase("Query cancelled.", "已取消查询。") }
         busy = false
     }
+    func clear() {
+        cancel()
+        didQuery = true
+        items = []
+        fromFile = false
+        message = Phrase("View cleared. Refresh to query again.", "已清空视图，点击刷新可重新查询。")
+    }
     private func start(_ file: Bool) {
         cancel()
         didQuery = true
@@ -109,7 +116,7 @@ import SwiftUI
         f.dateFormat = "HH:mm:ss"
         return f.string(from: Date())
     }
-    func selectFile(_ source: AuditSource, language l: Language) {
+    func selectFile(_ source: AuditSource, language l: Language) -> Bool {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
@@ -117,7 +124,8 @@ import SwiftUI
         panel.message = l(
             "Open a trusted macOS log (.ndjson or .jsonl, up to 4 MB).",
             "选择可信的 macOS 日志文件（.ndjson 或 .jsonl，最多 4 MB）。")
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let url = panel.url else { return false }
         loadFile(url, source: source)
+        return true
     }
 }
