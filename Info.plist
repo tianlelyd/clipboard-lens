@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
+<key>CFBundleExecutable</key><string>ClipboardLens</string>
+<key>CFBundleIconFile</key><string>ClipboardLens.icns</string>
+<key>CFBundleIdentifier</key><string>io.github.tianlelyd.clipboard-lens</string>
+<key>CFBundleDisplayName</key><string>Clipboard Lens</string>
+<key>CFBundleName</key><string>Clipboard Lens</string>
+<key>CFBundleVersion</key><string>4</string>
+<key>CFBundleShortVersionString</key><string>1.3.0</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+</dict></plist>

@@ -1,0 +1,17 @@
+.DS_Store
+/.build/
+/dist/
+/artifacts/
+/private/
+*.xcuserstate
+xcuserdata/
+*.ndjson
+*.jsonl
+*.log
+*.zip
+*.app/
+*.dSYM/
+*.profraw
+*.profdata
+.env
+.env.*
